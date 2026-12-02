@@ -224,6 +224,7 @@ svg.graph .hl .elabel text{fill:var(--ink)}
 .sec.k-block{border-left-color:var(--override-ink)}
 .sec.k-slot{border-left-color:var(--accent)}
 .sec-head{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.sec-head .tog{padding:2px 6px;min-width:26px;font-size:15px;color:var(--ink)}
 .sec-body{margin-top:6px}
 .sec .kv{grid-template-columns:120px 1fr;margin:6px 0}
 .badge.kb{background:var(--override);color:var(--override-ink)}
@@ -650,7 +651,7 @@ function storeBase(){
 /* every user edit goes through these two: browser backup + project-file autosave */
 function saveWs(){storeWs();markEdited();scheduleSave();}
 function saveBase(){storeBase();markEdited();scheduleSave();}
-function saveUi(){try{localStorage.setItem(LS_UI,JSON.stringify({tab:ui.tab,taxSel:ui.taxSel,entTax:ui.entTax,ctSel:ui.ctSel,itemSel:ui.itemSel,itemView:ui.itemView,tplSel:ui.tplSel,mapLayout:ui.map.layout,entView:ui.entView}));}catch(e){}}
+function saveUi(){try{localStorage.setItem(LS_UI,JSON.stringify({tab:ui.tab,taxSel:ui.taxSel,entTax:ui.entTax,ctSel:ui.ctSel,itemSel:ui.itemSel,itemView:ui.itemView,tplSel:ui.tplSel,shut:ui.shut,mapLayout:ui.map.layout,entView:ui.entView}));}catch(e){}}
 function restore(){
   try{const w=JSON.parse(localStorage.getItem(LS_WS)||'null');if(w)WS=Object.assign(emptyWs(),w);}catch(e){}
   try{const t=JSON.parse(localStorage.getItem(LS_TAX)||'null');if(t&&t.list)BASE=t;}catch(e){}
@@ -1738,7 +1739,7 @@ function tplSelect(ct){
 /* ct gives context for resolving pulls (a page type, or a template's stand-in); list is the array being edited */
 function fieldsTable(ct,list,purposes){
   if(!list.length)return h('div',{class:'hint'},'No tags yet. Start with what’s tagged by hand (e.g. aboutCompany), then add what’s pulled from it.');
-  const cols=['Field','Comes from','How many','Req.',...(purposes?['Used for']:[]),'Notes','Status',''];
+  const cols=['Field','Comes from','How many','Req.','Notes','Status',''];
   return h('div',{class:'scrollx'},h('table',null,h('thead',null,h('tr',null,cols.map(c=>h('th',null,c)))),
     h('tbody',null,list.map((f,i)=>h('tr',null,
       h('td',{style:'min-width:140px'},h('input',{type:'text',class:'cellin',style:'font-weight:600',value:f.name,onchange:e=>mutate(()=>{f.name=e.target.value.trim()||f.name;})}),
@@ -1746,8 +1747,6 @@ function fieldsTable(ct,list,purposes){
       h('td',{style:'min-width:220px'},pathViz(ct,f)),
       h('td',null,sel([['many','Many'],['one','One']],f.multi||'many',v=>mutate(()=>{f.multi=v;}))),
       h('td',null,h('input',{type:'checkbox',checked:!!f.required,onchange:e=>mutate(()=>{f.required=e.target.checked;})})),
-      purposes?h('td',{style:'min-width:150px'},PURPOSES.map(pp=>{const on=(f.purposes||[]).includes(pp);
-        return h('button',{class:'toggle'+(on?' on':''),onclick:()=>mutate(()=>{f.purposes=on?(f.purposes||[]).filter(x=>x!==pp):[...(f.purposes||[]),pp];})},pp);})):null,
       h('td',{style:'min-width:180px'},h('textarea',{class:'cellin',rows:2,placeholder:'Why it’s needed, open questions…',value:f.notes||'',onchange:e=>mutate(()=>{f.notes=e.target.value;})})),
       h('td',null,h('div',{class:'chips'},readiness(ct,f),slotBadges(ct,f))),
       h('td',{style:'white-space:nowrap'},
@@ -1818,13 +1817,15 @@ function sectionEditor(ct,s,i,n,move,del){
   const kb={shared:h('span',{class:'badge'},'shared'),block:h('span',{class:'badge kb'},'content'),slot:h('span',{class:'badge ks'},'slot')}[s.kind];
   const key=s.kind==='slot'?'label':'name';
   const ph={shared:'e.g. Primary Navigation',block:'e.g. Case Study Content',slot:'Label, e.g. More <This Industry> Case Studies'}[s.kind];
-  const el=h('div',{class:'sec k-'+s.kind},h('div',{class:'sec-head'},kb,
+  ui.shut=ui.shut||{};const shut=s.kind==='slot'&&ui.shut[s.id];
+  const tog=s.kind==='slot'?h('button',{class:'btn small ghost tog',title:shut?'Expand':'Collapse',onclick:()=>{if(shut)delete ui.shut[s.id];else ui.shut[s.id]=1;render();}},shut?'▸':'▾'):null;
+  const el=h('div',{class:'sec k-'+s.kind+(shut?' shut':'')},h('div',{class:'sec-head'},tog,kb,
     h('input',{type:'text',id:'lbl_'+s.id,class:'cellin',style:'flex:1;font-weight:600',placeholder:ph,value:s[key]||'',onchange:e=>mutate(()=>{s[key]=e.target.value;})}),
     h('button',{class:'btn small ghost',disabled:i===0,title:'Move up',onclick:()=>move(i,-1)},'↑'),
     h('button',{class:'btn small ghost',disabled:i===n-1,title:'Move down',onclick:()=>move(i,1)},'↓'),
     h('button',{class:'btn small ghost danger',title:'Remove',onclick:()=>del(i)},'×')));
   if(s.kind==='block')el.append(blockEditor(ct,s));
-  if(s.kind==='slot')el.append(slotEditor(ct,s));
+  if(s.kind==='slot')el.append(shut?h('div',{class:'small muted',style:'margin:2px 0 0 34px'},slotRule(ct,s)):slotEditor(ct,s));
   return el;
 }
 function tplEntOpts(t,ct){ // entities the template's page types have tags for, then the rest
@@ -1918,10 +1919,10 @@ function mdTaxNote(n){const x=TAX.taxes.get(n);if(!x)return n?' (missing)':'';re
 function specMarkdown(ct){
   const esc=s=>String(s||'').replace(/\|/g,'\\|').replace(/\n/g,' ');
   const L=[`## ${ct.name}`,''];if(ct.description)L.push(ct.description,'');const T=tplOf(ct);if(T)L.push(`Template: ${T.name}`,'');
-  L.push('| Field | Comes from | Entity | How many | Required | Used for | Notes |','|---|---|---|---|---|---|---|');
+  L.push('| Field | Comes from | Entity | How many | Required | Notes |','|---|---|---|---|---|---|');
   for(const f of ct.fields){
     const src=f.kind==='direct'?'tagged':'pulled: `'+ruleText(ct,f).split(' ← ')[1]+'`';
-    L.push(`| ${esc(f.name)} | ${src} | ${esc(fieldEnt(ct,f)?entLabel(fieldEnt(ct,f)):'?')} | ${f.multi||'many'} | ${f.required?'yes':''} | ${(f.purposes||[]).join(', ')} | ${esc(f.notes)} |`);
+    L.push(`| ${esc(f.name)} | ${src} | ${esc(fieldEnt(ct,f)?entLabel(fieldEnt(ct,f)):'?')} | ${f.multi||'many'} | ${f.required?'yes':''} | ${esc(f.notes)} |`);
   }
   const rels=new Set();for(const f of ct.fields)if(f.kind==='pull')f.path.slice(1).forEach(id=>rels.add(id));
   if(rels.size){L.push('','**Relationships this page depends on**','');
