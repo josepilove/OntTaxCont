@@ -1878,18 +1878,6 @@ function slotEditor(ct,s){
   }
   row('Display limit',h('input',{type:'number',min:1,placeholder:'All',value:s.limit||'',onchange:e=>mutate(()=>{const n=parseInt(e.target.value,10);s.limit=n>0?n:null;})}),h('span',{class:'small muted'},'blank shows all'));
   row('Link to all',check('linkAll','add a “See all” link to the full filtered list'));
-  // label variables: insert <This X> at the cursor in the label
-  const vars=tplNeeds(t).map(n=>n.ent);
-  const insert=e=>{if(!e)return;const tok=varTok(e);const inp=document.getElementById('lbl_'+s.id);const cur=s.label||'';
-    const at=inp&&inp.selectionStart!=null&&document.activeElement!==document.body?inp.selectionStart:cur.length;
-    const pos=Math.min(at,cur.length);const before=cur.slice(0,pos),after=cur.slice(pos);
-    mutate(()=>{s.label=(before+(before&&!/\s$/.test(before)?' ':'')+tok+(after&&!/^\s/.test(after)?' ':'')+after);});};
-  const it=WS.items.find(i=>users.some(u=>u.id===i.type));
-  const pv=it?resolveSlot(it,ctById(it.type),resolved(it),s)[0]:null;
-  row('Title variables',vars.length?sel([['','＋ Insert a variable…'],...vars.map(e=>[e,varTok(e)])],'',insert):h('span',{class:'small muted'},'None yet'),
-    h('span',{class:'small muted'},'from What it needs above; each fills in from the page'));
-  if(pv)row('Preview',h('span',{class:'small'},h('strong',null,pv.label),h('span',{class:'muted'},` on ${it.title}`)),
-    pv.bad.length?h('span',{class:'badge bad',title:'No entity or tag by that name'},`unknown: ${pv.bad.join(', ')}`):null);
   return h('div',{class:'sec-body'},kv,
     h('textarea',{rows:2,placeholder:'Notes: ordering, what happens when it’s empty, open questions…',value:s.notes||'',onchange:e=>mutate(()=>{s.notes=e.target.value;})}));
 }
