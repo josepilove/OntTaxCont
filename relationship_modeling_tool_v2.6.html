@@ -958,11 +958,11 @@ function termPicker({tax,placeholder,onPick,autofocus,allowCreate,onEscape,exclu
         .filter(x=>x[0]<9).sort((a,b)=>a[0]-b[0]||a[1].label.length-b[1].label.length).map(x=>x[1]);}
     else c=c.sort((a,b)=>a.ord-b.ord);
     opts=c.slice(0,40);
-    if(allowCreate&&tax&&q&&!c.some(t=>t.label.toLowerCase()===q))opts.push({create:true,label:raw});
+    if(allowCreate&&tax&&q&&![...TAX.terms.values()].some(t=>t.tax===tax&&t.label.toLowerCase()===q))opts.push({create:true,label:raw});
     idx=0;list.replaceChildren();
     if(!opts.length){
       list.append(h('div',{class:'picker-empty'},
-        allowCreate&&tax?`No ${tax} terms yet. Type a name to add a placeholder.`:!TAX.terms.size?'Load a taxonomy first.':tax&&!TAX.taxes.has(tax)?`“${tax}” isn’t loaded.`:'No matches'));
+        q&&exclude&&[...TAX.terms.values()].some(t=>(!tax||t.tax===tax)&&exclude(t)&&t.search.includes(q))?'Already added':allowCreate&&tax&&!q&&[...TAX.terms.values()].some(t=>t.tax===tax)?`No ${tax} terms left to add. Type a name to add a placeholder.`:allowCreate&&tax?`No ${tax} terms yet. Type a name to add a placeholder.`:!TAX.terms.size?'Load a taxonomy first.':tax&&!TAX.taxes.has(tax)?`“${tax}” isn’t loaded.`:'No matches'));
     }
     opts.forEach((t,i)=>list.append(t.create
       ?h('div',{class:'picker-opt create'+(i===0?' on':''),onmousedown:e=>{e.preventDefault();pick(t);}},h('span',null,(TAX.taxes.get(tax)||{}).external?`＋ Add “${t.label}” as a sample ${tax} record`:`＋ Add “${t.label}” as a placeholder ${tax} term`))
@@ -1146,7 +1146,7 @@ function termDetail(g){
       h('div',null,h('span',{class:'badge pull'},rt.name),h('div',{class:'small muted',style:'margin-top:2px'},'→ '+entLabel(rt.to)+(rt.card==='one'?' · one':'')),
         kindById(rt.from)?h('div',{class:'small muted'},'as '+entName(rt.from)):null),
       h('div',null,h('div',{class:'chips'},rels.map(r=>termChip(r.o,'plain',{onRemove:()=>removeRel(r)}))),
-        h('div',{style:'margin-top:4px'},termPicker({tax:toTax,allowCreate:true,placeholder:canAdd?`Add ${entName(rt.to)}…`:`Replace…`,onPick:o=>assignRel(g,rt,o)})))));
+        h('div',{style:'margin-top:4px'},termPicker({tax:toTax,allowCreate:true,placeholder:canAdd?`Add ${entName(rt.to)}…`:`Replace…`,exclude:x=>rels.some(r=>r.o===x.guid),onPick:o=>assignRel(g,rt,o)})))));
   }
   if(inn.length){
     const groups=new Map();for(const r of inn){if(!groups.has(r.r))groups.set(r.r,[]);groups.get(r.r).push(r);}
@@ -1328,7 +1328,7 @@ function gridCell(t,rt,rows,ri){
   const td=h('td',{class:'cell'});
   td.append(h('div',{class:'chips'},rels.map(r=>termChip(r.o,'plain',{onRemove:()=>removeRel(r)})),
     !open?h('button',{class:'btn small ghost addbtn',title:rt.card==='one'&&rels.length?'Replace':'Add',onclick:()=>{ui.gridOpen={g:t.guid,rt:rt.id};render();}},rt.card==='one'&&rels.length?'✎':'＋'):null));
-  if(open)td.append(h('div',{style:'margin-top:4px'},termPicker({tax:entTax(rt.to),allowCreate:true,autofocus:true,placeholder:`${entName(rt.to)} for ${t.label}…`,
+  if(open)td.append(h('div',{style:'margin-top:4px'},termPicker({tax:entTax(rt.to),allowCreate:true,autofocus:true,placeholder:`${entName(rt.to)} for ${t.label}…`,exclude:x=>rels.some(r=>r.o===x.guid),
     onEscape:()=>{ui.gridOpen=null;render();},
     onPick:o=>{
       const i=rows.indexOf(t);const next=ui.grid.advance?rows[i+1]:null;
@@ -2430,7 +2430,7 @@ h('span',{class:'chip plain isdraft'},'placeholder term'),h('span',{class:'chip 
       r.error?h('span',{class:'badge bad'},'cycle'):null));
     if(f.kind==='direct'){
       box.append(h('div',{class:'chips'},manual.map(g=>termChip(g,'direct',{onRemove:()=>setTags(f.id,manual.filter(x=>x!==g))})),
-        h('div',{style:'flex:1 1 220px'},termPicker({tax,allowCreate:true,placeholder:f.multi==='one'&&manual.length?'Replace…':undefined,onPick:g=>add(f,manual,g)}))));
+        h('div',{style:'flex:1 1 220px'},termPicker({tax,allowCreate:true,placeholder:f.multi==='one'&&manual.length?'Replace…':undefined,exclude:x=>manual.includes(x.guid),onPick:g=>add(f,manual,g)}))));
     }else{
       if(!exact.length&&!r.overridden.length)box.append(h('div',{class:'muted small'},tax?'Nothing to pull. Either the source field is empty or that relationship isn’t filled in for the term. Click a term to open its record.':'This field’s path is broken. Check the page type.'));
       for(const v of exact){
@@ -2440,7 +2440,7 @@ h('span',{class:'chip plain isdraft'},'placeholder term'),h('span',{class:'chip 
       }
       for(const v of r.overridden)box.append(h('div',{class:'val'},h('div',{class:'chips'},termChip(v.guid,'pulled',{struck:true}),h('span',{class:'small muted'},'pulled but overridden')),trailEl(it,v)));
       box.append(h('details',{style:'margin-top:6px'},h('summary',{class:'small muted'},manual.length?'Add another override':'Override by hand'),
-        h('div',{style:'margin-top:6px'},termPicker({tax,allowCreate:true,onPick:g=>add(f,manual,g)}))));
+        h('div',{style:'margin-top:6px'},termPicker({tax,allowCreate:true,exclude:x=>manual.includes(x.guid),onPick:g=>add(f,manual,g)}))));
     }
     head.append(box);
   }
