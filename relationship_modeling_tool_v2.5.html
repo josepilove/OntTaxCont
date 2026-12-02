@@ -1859,7 +1859,10 @@ function slotEditor(ct,s){
   row('Fills from',sel([['related','Other pages that share a term'],['referenced','What this page points to']],s.mode||'related',v=>mutate(()=>{s.mode=v;})));
   if(s.mode==='referenced'){
     row('Lists each',entPick(s.ent,v=>{s.ent=v;}),h('span',{class:'small muted'},'on this page; each value becomes a card'),...lacks(s.ent,users));
-    row('Each links to',sel([['','Nothing'],...cts],s.linkType||'',v=>mutate(()=>{s.linkType=v;})),h('span',{class:'small muted'},'e.g. the Product Page for that product'));
+    row('Each links to',sel([['','Nothing'],...cts,['__new','＋ New page type…']],s.linkType||'',v=>{
+        if(v==='__new'){const n=(prompt('Name the new page type:',s.ent?entName(s.ent)+' Page':'')||'').trim();if(!n){render();return;}
+          const id=uid('ct_');mutate(()=>{WS.contentTypes.push({id,name:n,description:'',fields:[]});s.linkType=id;});toast(`Added page type “${n}”`);return;}
+        mutate(()=>{s.linkType=v;});}),h('span',{class:'small muted'},'e.g. the Product Page for that product'));
   }else{
     row('Shows',sel([['','Page type…'],...cts],s.type||'',v=>mutate(()=>{s.type=v;})),h('span',{class:'small muted'},'pages'));
     const rules=s.match||(s.match=[]);
