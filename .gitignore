@@ -1,0 +1,10 @@
+# Real taxonomy data and project files stay local: they never go in this repo
+*.xlsx
+*.xlsm
+*.xls
+*.csv
+*.json
+
+# Local tooling and OS clutter
+.claude/
+.DS_Store
