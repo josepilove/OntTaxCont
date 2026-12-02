@@ -1855,17 +1855,19 @@ function slotEditor(ct,s){
   const tgt=ctById(s.type),users=t?tplUsers(t):[];
   const kv=h('div',{class:'kv'});const row=(k,...v)=>kv.append(h('div',null,k),h('div',{class:'form'},...v));
   const check=(prop,text,def)=>h('label',{class:'small'},h('input',{type:'checkbox',checked:def?s[prop]!==false:!!s[prop],onchange:e=>mutate(()=>{s[prop]=e.target.checked;})}),' '+text);
+  // page type dropdown that can also create one
+  const ctPick=(prop,none,guess)=>sel([['',none],...cts,['__new','＋ New page type…']],s[prop]||'',v=>{
+    if(v==='__new'){const n=(prompt('Name the new page type:',guess)||'').trim();if(!n){render();return;}
+      const id=uid('ct_');mutate(()=>{WS.contentTypes.push({id,name:n,description:'',fields:[]});s[prop]=id;});toast(`Added page type “${n}”`);return;}
+    mutate(()=>{s[prop]=v;});});
   const entPick=(val,on)=>sel([['','Entity…'],...O.opts],val||'',v=>{if(v!=='__sep')mutate(()=>on(v));});
   const lacks=(e,cs)=>e?cs.filter(c=>!meetFields(c,e).length).map(c=>h('span',{class:'badge warn',title:`Add a ${entName(e)} tag on ${c.name}`},`${c.name} has no ${entName(e)} tag`)):[];
   row('Fills from',sel([['related','Other pages that share a term'],['referenced','What this page points to']],s.mode||'related',v=>mutate(()=>{s.mode=v;})));
   if(s.mode==='referenced'){
     row('Lists each',entPick(s.ent,v=>{s.ent=v;}),h('span',{class:'small muted'},'on this page; each value becomes a card'),...lacks(s.ent,users));
-    row('Each links to',sel([['','Nothing'],...cts,['__new','＋ New page type…']],s.linkType||'',v=>{
-        if(v==='__new'){const n=(prompt('Name the new page type:',s.ent?entName(s.ent)+' Page':'')||'').trim();if(!n){render();return;}
-          const id=uid('ct_');mutate(()=>{WS.contentTypes.push({id,name:n,description:'',fields:[]});s.linkType=id;});toast(`Added page type “${n}”`);return;}
-        mutate(()=>{s.linkType=v;});}),h('span',{class:'small muted'},'e.g. the Product Page for that product'));
+    row('Each links to',ctPick('linkType','Nothing',s.ent?entName(s.ent)+' Page':''),h('span',{class:'small muted'},'e.g. the Product Page for that product'));
   }else{
-    row('Shows',sel([['','Page type…'],...cts],s.type||'',v=>mutate(()=>{s.type=v;})),h('span',{class:'small muted'},'pages'));
+    row('Shows',ctPick('type','Page type…',''),h('span',{class:'small muted'},'pages'));
     const rules=s.match||(s.match=[]);
     const rr=h('div',{style:'display:flex;flex-direction:column;gap:6px;width:100%'});
     rules.forEach((r,i)=>rr.append(h('div',{class:'form'},h('span',{class:'small muted'},'with the same'),
