@@ -584,9 +584,9 @@ function ctNeeds(ct){
   for(const t of WS.templates)for(const s of t.layout||[])if(slotShows(s,ct,t))for(const r of s.match||[]){
     if(!r.ent)continue;const why=`Slot “${s.label||'Untitled slot'}” on ${t===tplOf(ct)?'this template':tplUsers(t).map(c=>c.name).join(', ')||t.name} finds this page by it`;
     if(t===tplOf(ct))continue;let n=m.get(r.ent);if(!n)m.set(r.ent,n={ent:r.ent,why:[]});if(!n.why.includes(why))n.why.push(why);}
-  // v2.9: a sitemap URL pattern's placeholders are needs too. One that's only in optional URL segments is optional.
-  for(const u of urlNeeds(ct)){let n=m.get(u.ent);if(!n)m.set(u.ent,n={ent:u.ent,why:[],urlOnly:true});if(!n.why.includes(u.why))n.why.push(u.why);if(!u.opt)n.urlReq=true;}
-  return[...m.values()].map(n=>Object.assign(n,{optional:!!n.urlOnly&&!n.urlReq,fields:meetFields(ct,n.ent)}));
+  // v2.9: a sitemap URL pattern's placeholders are needs too, but only optional ones (v2.12: URLs never make a gap)
+  for(const u of urlNeeds(ct)){let n=m.get(u.ent);if(!n)m.set(u.ent,n={ent:u.ent,why:[],urlOnly:true});if(!n.why.includes(u.why))n.why.push(u.why);}
+  return[...m.values()].map(n=>Object.assign(n,{optional:!!n.urlOnly,fields:meetFields(ct,n.ent)}));
 }
 function camelName(n){const w=String(n).split(/[^A-Za-z0-9]+/).filter(Boolean);return w.map((x,i)=>i?x[0].toUpperCase()+x.slice(1):x[0].toLowerCase()+x.slice(1)).join('')||'tag';}
 function uniqueFieldName(ct,n){let k=n,i=2;while(ct.fields.some(f=>f.name===k))k=n+i++;return k;}
@@ -1591,7 +1591,7 @@ function needsPanel(ct){
           all.length>1?sel([['','all of them: '+all.map(f=>f.name).join(', ')],...all.map(f=>[f.id,f.name])],(ct.meets||{})[n.ent]||'',v=>mutate(()=>{ct.meets=ct.meets||{};if(v)ct.meets[n.ent]=v;else delete ct.meets[n.ent];}),{style:'width:auto'})
             :h('strong',{class:'small'},n.fields[0].name),
           n.fields.some(f=>!f.required)?h('span',{class:'badge warn',title:'Tick Req. in the table below to make it required'},'not required'):h('span',{class:'badge'},'required')]
-        :[h('span',{class:'small'},'No tag yet.'),n.optional?h('span',{class:'badge',title:'Only an optional URL segment uses it'},'optional'):null,
+        :[h('span',{class:'small'},'No tag yet.'),n.optional?h('span',{class:'badge',title:'Only the sitemap URL uses it'},'optional'):null,
           h('button',{class:'btn small primary',onclick:()=>addNeedTag(ct,n.ent)},`＋ Tag ${entName(n.ent)} by hand`),
           pulls.map(pl=>h('button',{class:'btn small',onclick:()=>addNeedTag(ct,n.ent,pl)},`＋ Pull from ${pl.src.name}.${pl.path.map(id=>relType(id).name).join('.')}`))]));
   })));
@@ -2992,7 +2992,7 @@ function tokEnt(tok){const t=siteSlug(tok),bare=t.replace(/-(name|slug|id|title)
 function phEnt(n,tok){const id=n.ph&&n.ph[tok];return id&&entExists(id)?id:tokEnt(tok);}
 function bindPlaceholders(n){const ph={};for(const x of patSegs(n.path))if(x.tok){const id=phEnt(n,x.tok);if(id)ph[x.tok]=id;}if(Object.keys(ph).length)n.ph=ph;else delete n.ph;}
 function sitePatterns(){return((WS.sitemap&&WS.sitemap.nodes)||[]).filter(n=>isPatPath(n.path)).map(n=>({n,segs:patSegs(n.path)}));}
-function urlNeeds(ct){const out=[];for(const p of sitePatterns())if(p.n.ct===ct.id)for(const x of p.segs)if(x.tok){const e=phEnt(p.n,x.tok);if(e)out.push({ent:e,opt:x.opt,why:`Sitemap URL ${p.n.path} uses it${x.opt?' (optional)':''}`});}return out;}
+function urlNeeds(ct){const out=[];for(const p of sitePatterns())if(p.n.ct===ct.id){const toks=p.segs.filter(x=>x.tok);for(const x of toks.slice(0,-1)){const e=phEnt(p.n,x.tok);if(e)out.push({ent:e,opt:x.opt,why:`Sitemap URL ${p.n.path} uses it`});}}return out;}
 
 const Site=(()=>{
 const RH=30,LS_SITE='tpl.site.v1';
@@ -3093,8 +3093,6 @@ function autoPatternCt(n){
   const c=WS.contentTypes.filter(ct=>ct.fields.some(f=>f.kind==='direct'&&f.multi==='one'&&entIsA(f.ent,e)));if(c.length===1)n.ct=c[0].id;
 }
 function patTitle(r){const toks=(r.pat||[]).filter(x=>x.tok),o=toks[toks.length-1];if(!o)return r.n.path;const e=phEnt(r.n,o.tok);return'Each '+(e?entName(e):o.tok);}
-const escRx=x=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
-function patRx(segs){return new RegExp('^/'+segs.map(x=>x.lit?escRx(x.lit)+'/':x.opt?'(?:[^/]+/)?':'[^/]+/').join('')+'$');}
 
 /* ===================== derived view ===================== */
 function derive(){
@@ -3120,31 +3118,19 @@ function derive(){
   // content gaps, flagged on the page they belong to
   for(const r of rows)r.cflags=[];
   const flag=(r,label,tip)=>r.cflags.push({label,tip});
-  const pats=rows.filter(r=>r.pat),patByCt=new Map();
-  for(const r of pats)if(r.ct){let a=patByCt.get(r.ct.id);if(!a)patByCt.set(r.ct.id,a=[]);a.push(r);}
-  for(const r of pats){
+  // v2.12: URLs are a sketch, not a check. Patterns raise no flags; an example's URL fills in what it can.
+  for(const r of rows)if(r.pat){
     const toks=r.pat.filter(x=>x.tok),own=toks[toks.length-1];
     r.ph=toks.map(x=>Object.assign({},x,{ent:phEnt(r.n,x.tok),own:x===own}));
-    for(const x of r.ph){
-      if(!x.ent){flag(r,`{${x.tok}}?`,`{${x.tok}} doesn’t match an entity. Pick one in the panel.`);continue;}
-      if(r.ct&&!x.opt&&!meetFields(r.ct,x.ent).length)flag(r,`no ${entName(x.ent)} tag`,`${r.ct.name} has no tag for ${entName(x.ent)}, so {${x.tok}} can’t be filled.${x.own?` It’s the page’s own placeholder: which ${entName(x.ent)} the page is about.`:''}`);
-    }
-    if(r.ct&&patByCt.get(r.ct.id).length>1)flag(r,'2 patterns',`Another URL pattern also uses ${r.ct.name}. One pattern should be one page type.`);
   }
   for(const r of rows)if(r.virt&&r.ct&&r.R){
-    const miss=[],pr=r.patRow;
+    const pr=r.patRow,toks=pr.pat.filter(x=>x.tok),own=toks[toks.length-1];
     const segs=pr.pat.map(x=>{if(x.lit)return x.lit;const e=phEnt(pr.n,x.tok),vs=e?entVals(r.R,r.ct,e):[];
-      if(vs.length>1)flag(r,'2 values',`${entName(e)} has ${vs.length} values; the URL uses ${termLabel(vs[0].guid)}.`);
-      if(vs.length)return slug(termLabel(vs[0].guid));if(x.opt)return null;miss.push(e?entName(e):x.tok);return`{${x.tok}}`;}).filter(x=>x!=null);
+      if(vs.length)return slug(termLabel(vs[0].guid));
+      if(x===own)return slug(r.it.title); // the page's own placeholder: which one it is, so the instance itself
+      return x.opt?null:`{${x.tok}}`;}).filter(x=>x!=null);
     r.n.path='/'+segs.join('/');
-    if(miss.length)flag(r,'URL incomplete',`No ${miss.join(', ')} on this page, so its URL can’t be filled in.`);
   }
-  for(const r of rows)if(!r.pat&&!r.virt&&r.it&&r.ct&&patByCt.has(r.ct.id)){
-    const ps=patByCt.get(r.ct.id);
-    if(!ps.some(pr=>patRx(pr.pat).test(r.n.path.replace(/\/$/,'')+'/')))flag(r,'off pattern',`${r.ct.name} pages follow ${ps.map(pr=>pr.n.path).join(' or ')}. This path doesn’t.`);
-  }
-  const byPath=new Map();for(const r of rows)if(!r.pat&&r.n.path){let a=byPath.get(r.n.path);if(!a)byPath.set(r.n.path,a=[]);a.push(r);}
-  for(const[pth,rs]of byPath)if(rs.length>1)for(const r of rs)flag(r,'same URL',`${rs.length} pages end up at ${pth}.`);
   // tag columns: one per entity that the page types on the map tag
   const count=new Map();
   for(const r of rows)if(r.ct)for(const f of r.ct.fields){const e=fieldEnt(r.ct,f);if(e)count.set(e,(count.get(e)||0)+(r.it?2:1));}
@@ -3447,7 +3433,7 @@ function patternBits(r){
       const fs=x.ent&&r.ct?meetFields(r.ct,x.ent):[];
       return h('div',{class:'ph'},h('div',{class:'phh'},h('code',null,x.opt?`[{${x.tok}}]`:`{${x.tok}}`),h('span',{class:'small muted'},x.own?'which one the page is about':'from the page’s tags'+(x.opt?', optional':''))),s,
         !x.ent||!r.ct?null:fs.length?h('div',{class:'small muted'},'Filled from ',h('b',null,fs.map(f=>f.name).join(', ')))
-          :h('div',{class:'small gaptext'},`${r.ct.name} has no ${entName(x.ent)} tag. `,h('a',{href:'#',class:'rl',onclick:e=>{e.preventDefault();ui.tab='pages';ui.ctSel=r.ct.id;render();}},'Add one on the page type →')));
+          :h('div',{class:'small muted'},x.own?'Filled from the page’s title':`Left as {${x.tok}}: ${r.ct.name} has no ${entName(x.ent)} tag`));
     })));
   const ex=r.examples||[];
   out.push(sec(`Examples (${ex.length})`,ex.length?h('ul',null,ex.map(v=>h('li',null,v.shown?rowLink(v,' · '+v.n.path):h('span',null,rowTitle(v),h('span',{class:'muted small'},' · '+v.n.path)))))
