@@ -3353,7 +3353,7 @@ function treeView(){
     canvas.append(h('div',{class:'box'+(relevant(r)?'':' dim')+(sel?' sel':'')+(r.it?' inst':'')+(r.pat?' pat':'')+(r.virt?' virt':''),style:`left:${x}px;top:${y}px;width:${BW}px;height:${BH}px`,title:r.n.path,
       onclick:()=>{SV.sel=sel?null:r.n.id;SV.term=null;SV.menu=null;render();}},
       h('div',{class:'bt'+(r.n.filler?' filler':'')+(r.pat?' pat':'')},rowTitle(r)),
-      h('div',{class:'bm'},badge,stk||flags[0],flags.slice(1),hiddenPill(r))));
+      h('div',{class:'bm'},badge,stk,flags.slice(1),hiddenPill(r))));
     if(sel)canvas.append(goBtn(r,`position:absolute;right:auto;left:${x+BW-74}px;top:${y-28}px`));
     if(sel&&!SV.locked&&!r.virt)canvas.append(editBar(r,'tree',`position:absolute;left:${x}px;top:${y+BH+6}px`));
   }
