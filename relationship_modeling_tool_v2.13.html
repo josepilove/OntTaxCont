@@ -1267,7 +1267,10 @@ function viewEntities(){
   if(ui.entView==='diagram')return viewMap();
   if(!entExists(ui.entTax)){const first=WS.relTypes.find(r=>entExists(r.from));ui.entTax=first?first.from:taxNames()[0];}
   const tree=h('div',{class:'list'});
-  for(const[id,d]of entOrder()){
+  // alphabetical, kinds nested under their entity (also alphabetical)
+  const abc=ids=>ids.sort((x,y)=>entName(x).localeCompare(entName(y),undefined,{sensitivity:'base'}));
+  const order=[],walk=(id,d)=>{order.push([id,d]);for(const k of abc(kindsOf(id).map(k=>k.id)))walk(k,d+1);};abc([...taxNames()]).forEach(n=>walk(n,0));
+  for(const[id,d]of order){
     const own=WS.relTypes.filter(r=>r.from===id).length;
     tree.append(h('div',{class:'row'+(id===ui.entTax?' on':''),style:d?`padding-left:${8+d*18}px`:'',onclick:()=>{ui.entTax=id;ui.grid.page=0;ui.gridOpen=null;render();}},
       h('span',{class:'grow'},d?'↳ '+entName(id):entTitle(id),!entGov(id)?(d?null:h('span',{class:'small muted'},' · pages')):aliased(id)?h('span',{class:'small muted'},' · '+taxStar(id)):null),own?h('span',{class:'badge pull'},plural(own,'rel')):null));
