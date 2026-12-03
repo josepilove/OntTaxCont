@@ -425,7 +425,9 @@ function taxStar(n){if(!n)return'?';const x=TAX.taxes.get(n);return!x?n+' (missi
 /* an entity as text: "Company*" or "Customer Company · Company*"; "Resource · pages" when not governed */
 function entLabel(id){if(!id)return'?';if(!entGov(id))return`${entName(id)} · pages`;return kindById(id)||aliased(id)?`${entName(id)} · ${taxStar(entTax(id))}`:taxStar(id);}
 /* all entity ids, each taxonomy followed by its kinds (depth-first) */
-function entOrder(){const out=[];const walk=(id,d)=>{out.push([id,d]);for(const k of kindsOf(id))walk(k.id,d+1);};for(const n of taxNames())walk(n,0);return out;}
+/* every entity list and dropdown: alphabetical, each entity's kinds nested under it (also alphabetical) */
+const entAbc=ids=>ids.sort((x,y)=>entName(x).localeCompare(entName(y),undefined,{sensitivity:'base'}));
+function entOrder(){const out=[];const walk=(id,d)=>{out.push([id,d]);for(const k of entAbc(kindsOf(id).map(k=>k.id)))walk(k,d+1);};for(const n of entAbc([...taxNames()]))walk(n,0);return out;}
 function entChip(id,opts={}){
   const ok=entExists(id);
   return h('span',{class:'chip ent'+(ok?'':' missing'),title:ok?`Entity: ${entLabel(id)}. Click to open.`:'This entity no longer exists',
@@ -1267,10 +1269,7 @@ function viewEntities(){
   if(ui.entView==='diagram')return viewMap();
   if(!entExists(ui.entTax)){const first=WS.relTypes.find(r=>entExists(r.from));ui.entTax=first?first.from:taxNames()[0];}
   const tree=h('div',{class:'list'});
-  // alphabetical, kinds nested under their entity (also alphabetical)
-  const abc=ids=>ids.sort((x,y)=>entName(x).localeCompare(entName(y),undefined,{sensitivity:'base'}));
-  const order=[],walk=(id,d)=>{order.push([id,d]);for(const k of abc(kindsOf(id).map(k=>k.id)))walk(k,d+1);};abc([...taxNames()]).forEach(n=>walk(n,0));
-  for(const[id,d]of order){
+  for(const[id,d]of entOrder()){
     const own=WS.relTypes.filter(r=>r.from===id).length;
     tree.append(h('div',{class:'row'+(id===ui.entTax?' on':''),style:d?`padding-left:${8+d*18}px`:'',onclick:()=>{ui.entTax=id;ui.grid.page=0;ui.gridOpen=null;render();}},
       h('span',{class:'grow'},d?'↳ '+entName(id):entTitle(id),!entGov(id)?(d?null:h('span',{class:'small muted'},' · pages')):aliased(id)?h('span',{class:'small muted'},' · '+taxStar(id)):null),own?h('span',{class:'badge pull'},plural(own,'rel')):null));
@@ -1318,7 +1317,7 @@ function entityModel(id){
     gov?null:pagesRow,
     gov?h('div',null,'Taxonomy'):null,gov?h('div',{class:'form'},
       k?h('a',{class:'link mono',onclick:()=>{ui.tab='taxonomies';ui.taxSel=tn;render();}},taxStar(tn)):
-        [sel(taxNames().filter(n=>n===id||!TAX.taxes.get(n).draft||entGov(n)).map(n=>[n,taxStar(n)+(n!==id&&(WS.entNames||{})[n]?` (${WS.entNames[n]})`:'')]),tn,v=>mapEntity(id,v),{style:'width:auto'}),
+        [sel(taxNames().filter(n=>n===id||!TAX.taxes.get(n).draft||entGov(n)).sort((x,y)=>x.localeCompare(y,undefined,{sensitivity:'base'})).map(n=>[n,taxStar(n)+(n!==id&&(WS.entNames||{})[n]?` (${WS.entNames[n]})`:'')]),tn,v=>mapEntity(id,v),{style:'width:auto'}),
          h('a',{class:'link small',onclick:()=>{ui.tab='taxonomies';ui.taxSel=tn;render();}},'Open taxonomy'),
          h('span',{class:'small muted'},'Pick the taxonomy its terms come from, even if it’s named differently.')]):null,
     kindsOf(id).length?[h('div',null,'Kinds'),h('div',{class:'chips'},kindsOf(id).map(c=>h('span',{class:'chip ent',onclick:()=>{ui.entTax=c.id;render();}},c.name)))]:null,
@@ -1980,7 +1979,7 @@ function sectionEditor(ct,s,i,n,move,del){
 }
 function tplEntOpts(t,ct){ // entities the template's page types have tags for, then the rest
   const have=[];for(const u of t?tplUsers(t):[ct])for(const f of u.fields||[]){const e=fieldEnt(u,f);if(e&&!have.includes(e))have.push(e);}
-  const rest=govIds().filter(id=>!have.includes(id));
+  entAbc(have);const rest=govIds().filter(id=>!have.includes(id));
   return{have,rest,opts:[...have.map(id=>[id,entName(id)]),...(rest.length?[['__sep','── other entities ──'],...rest.map(id=>[id,entName(id)+(kindById(id)?'':mdTaxNote(id))])]:[])]};
 }
 function blockEditor(ct,b){
