@@ -1697,7 +1697,8 @@ function viewPages(){
       h('button',{class:'btn',style:'width:100%;justify-content:center',onclick:()=>{ui.cjOpen=true;render();}},'Export classifier JSON'),
       h('div',{class:'hint small'},'The entity → taxonomy map your tagging skill reads, built from these page types.')):null);
   const ct=ctById(ui.ctSel);
-  return h('div',{class:'cols two'},left,ct?pageSpec(ct):h('div',{class:'panel empty'},h('h3',null,'Plan a page type'),
+  if(ct)return h('div',{class:'cols tpl'},left,pageSpec(ct),needsPanel(ct)); // v2.17: what it needs is a sidebar report
+  return h('div',{class:'cols two'},left,h('div',{class:'panel empty'},h('h3',null,'Plan a page type'),
     h('p',null,'A page type says what a page is: its describing tags, tagged by hand or pulled through relationships. It also picks the template that lays the page out.')));
 }
 function readiness(ct,f){
@@ -1729,7 +1730,6 @@ function pageSpec(ct){
     h('div',{class:'form',style:'margin-top:8px'},h('span',{class:'small muted'},'Template'),tplSelect(ct),
       t?h('a',{class:'link small',onclick:()=>{ui.tab='templates';ui.tplSel=t.id;render();}},'Open template →'):null,
       h('span',{class:'small muted',style:'margin-left:12px'},'Group'),groupSelect(ct))));
-  if(t||urlNeeds(ct).length)p.append(needsPanel(ct));
   p.append(h('div',{class:'panel'},h('h2',null,'Tags'),
     h('div',{class:'hint',style:'margin-top:-4px'},'Every tag on this page type: tagged by hand on the page, or pulled through relationships. Some meet what the template needs; the rest describe the page.'),
     fieldsTable(ct,ct.ownFields,true),addFieldForms(ct,ct.ownFields,'ct:'+ct.id)));
@@ -1740,7 +1740,7 @@ function pageSpec(ct){
 function needsPanel(ct){
   const t=tplOf(ct),N=ctNeeds(ct);
   const p=h('div',{class:'panel'},h('h2',null,'What it needs',t?h('span',{class:'badge'},t.name):null),
-    h('div',{class:'hint',style:'margin-top:-4px'},'The template’s slots and parts, and this page type’s URL pattern on the sitemap, name entities. Each needs a tag on this page type.'));
+    h('div',{class:'hint',style:'margin-top:-4px'},'Worked out from the template’s slots and parts and this page type’s sitemap URL: the entities they name. Each needs a tag on this page type.'));
   // v2.11: slots the template leaves for each page type to point
   const picks=ctSlots(ct).filter(s=>s.byCt&&s.mode!=='referenced');
   if(!N.length&&!picks.length){p.append(h('div',{class:'small muted'},'Nothing yet. Its slots, parts and URL don’t name any entities.'));return p;}
@@ -1757,7 +1757,7 @@ function needsPanel(ct){
       h('div',{class:'need-b'},ok?[h('span',{class:'small muted'},'met by'),
           all.length>1?sel([['','all of them: '+all.map(f=>f.name).join(', ')],...all.map(f=>[f.id,f.name])],(ct.meets||{})[n.ent]||'',v=>mutate(()=>{ct.meets=ct.meets||{};if(v)ct.meets[n.ent]=v;else delete ct.meets[n.ent];}),{style:'width:auto'})
             :h('strong',{class:'small'},n.fields[0].name),
-          n.fields.some(f=>!f.required)?h('span',{class:'badge warn',title:'Tick Req. in the table below to make it required'},'not required'):h('span',{class:'badge'},'required')]
+          n.fields.some(f=>!f.required)?h('span',{class:'badge warn',title:'Tick Req. in the Tags table to make it required'},'not required'):h('span',{class:'badge'},'required')]
         :[h('span',{class:'small'},'No tag yet.'),n.optional?h('span',{class:'badge',title:'Only the sitemap URL uses it'},'optional'):null,
           h('button',{class:'btn small primary',onclick:()=>addNeedTag(ct,n.ent)},`＋ Tag ${entName(n.ent)} by hand`),
           pulls.map(pl=>h('button',{class:'btn small',onclick:()=>addNeedTag(ct,n.ent,pl)},`＋ Pull from ${pl.src.name}.${pl.path.map(id=>relType(id).name).join('.')}`))]));
@@ -2679,7 +2679,8 @@ function viewItems(){
       h('input',{type:'text',class:'grow',placeholder:'Title',oninput:e=>title=e.target.value,onkeydown:e=>{if(e.key==='Enter')create();}}),
       h('button',{class:'btn',onclick:create},'Create')));
   const it=WS.items.find(i=>i.id===ui.itemSel);
-  return h('div',{class:'cols two'},left,it?itemEditor(it):h('div',{class:'panel muted'},'Create an example instance to see what it pulls.'));
+  if(it)return h('div',{class:'cols tpl'},left,itemEditor(it),appearsIn(it)); // v2.17: where it appears is a sidebar report
+  return h('div',{class:'cols two'},left,h('div',{class:'panel muted'},'Create an example instance to see what it pulls.'));
 }
 function itemEditor(it){
   const ct=ctById(it.type);const R=resolveItem(it);
@@ -2738,11 +2739,14 @@ function pageView(it){
       (s.parts||[]).map(pt=>h('div',{class:'pg-part'},h('span',null,pt.name||'Untitled'),pagePart(ct,R,pt)))));
     else if(s.kind==='slot')for(const inst of resolveSlot(it,ct,R,s))page.append(slotEl(s,inst));
   }
+  return h('div',{class:'panel'},page);
+}
+function appearsIn(it){
   const inb=slotIndex().inbound.get(it.id)||[];
-  return h('div',null,h('div',{class:'panel'},page),
-    h('div',{class:'panel'},h('h2',null,'This page appears in'),
-      inb.length?h('div',{class:'list'},inb.map(x=>h('div',{class:'row',onclick:()=>openItemPage(x.from)},h('span',{class:'grow'},x.label),h('span',{class:'count'},`on ${x.from.title}`)))):
-      h('div',{class:'muted small'},'No slot on another example instance shows this one yet.')));
+  return h('div',{class:'panel'},h('h2',null,'This page appears in'),
+      h('div',{class:'hint',style:'margin-top:-4px'},'Slots on other example instances that show this one.'),
+      inb.length?h('div',{class:'list'},inb.map(x=>h('div',{class:'row',onclick:()=>openItemPage(x.from)},h('span',{class:'grow',style:'min-width:0;white-space:normal'},x.label,h('div',{class:'small muted'},`on ${x.from.title}`))))):
+      h('div',{class:'muted small'},'No slot on another example instance shows this one yet.'));
 }
 function pagePart(ct,R,pt){
   const es=pt.ents||[];
