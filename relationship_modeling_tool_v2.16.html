@@ -2264,7 +2264,8 @@ function edgeGeom(a,b,off,lt){
   if(a===b){const x=a.x+a.w-40,y=a.y;return{d:`M${x},${y} C${x-14},${y-56} ${x+54},${y-56} ${x+28},${y}`,lx:x+20,ly:y-48-off*.5};}
   if(b.x>a.x){const x1=a.x+a.w,y1=a.y+a.h/2,x2=b.x,y2=b.y+b.h/2,dx=(x2-x1)/2;
     const t=lt||.5,u=1-t,bz=(p0,p1,p2,p3)=>u*u*u*p0+3*u*u*t*p1+3*u*t*t*p2+t*t*t*p3;
-    return{d:`M${x1},${y1} C${x1+dx},${y1+off} ${x2-dx},${y2+off} ${x2},${y2}`,lx:bz(x1,x1+dx,x2-dx,x2),ly:bz(y1,y1+off,y2+off,y2)};}
+    const at=s=>{const v=1-s,c=(p0,p1,p2,p3)=>v*v*v*p0+3*v*v*s*p1+3*v*s*s*p2+s*s*s*p3;return{x:c(x1,x1+dx,x2-dx,x2),y:c(y1,y1+off,y2+off,y2)};}; // v2.16
+    return{d:`M${x1},${y1} C${x1+dx},${y1+off} ${x2-dx},${y2+off} ${x2},${y2}`,lx:bz(x1,x1+dx,x2-dx,x2),ly:bz(y1,y1+off,y2+off,y2),at};}
   if(b.x===a.x){const x=a.x+a.w,y1=a.y+a.h/2+6,y2=b.y+b.h/2-6,bulge=Math.min(95,50+Math.abs(y2-y1)*.15)+off;
     const t=.8,u=.2,bz=(p0,p1,p2,p3)=>u*u*u*p0+3*u*u*t*p1+3*u*t*t*p2+t*t*t*p3;
     return{d:`M${x},${y1} C${x+bulge},${y1} ${x+bulge},${y2} ${x+3},${y2}`,lx:bz(x,x+bulge,x+bulge,x+3)+20,ly:bz(y1,y1,y2,y2)+(y2>y1?-14:14)};}
@@ -2290,16 +2291,27 @@ function drawMap(){
   const pairCount=new Map(),pairIdx=new Map();
   for(const e of M.edges.values()){const k=[e.from,e.to].sort().join('|');pairCount.set(k,(pairCount.get(k)||0)+1);}
   const eg=s('g'),ng=s('g'),lg=s('g');
+  /* v2.16: a label slides along its edge to the first spot clear of every box and of labels already placed */
+  const boxes=[...M.nodes.values()].map(n=>({n,x:n.x-3,y:n.y-3,w:n.w+6,h:n.h+6})),placed=[];
+  /* v2.16: on the free layouts an edge that would cross a third box bows around it */
+  const crosses=(g,a,b)=>{if(!g.at)return false;for(let t=.08;t<.93;t+=.06){const q=g.at(t);if(boxes.some(o=>o.n!==a&&o.n!==b&&q.x>o.x&&q.x<o.x+o.w&&q.y>o.y&&q.y<o.y+o.h))return true;}return false;};
+  const routeFree=(a,b,off)=>{const g=freeGeom(a,b,off,lay);if(!crosses(g,a,b))return g;
+    for(const x of[60,-60,100,-100,150,-150,210,-210]){const g2=freeGeom(a,b,off+x,lay);if(!crosses(g2,a,b))return g2;}return g;};
+  const clash=r=>[...boxes,...placed].some(b=>r.x<b.x+b.w&&b.x<r.x+r.w&&r.y<b.y+b.h&&b.y<r.y+r.h);
+  const placeLabel=(g,text)=>{const w=textW(text,11)+10,rect=(x,y)=>({x:x-w/2,y:y-9,w,h:17});
+    let best={x:g.lx,y:g.ly};
+    if(g.at)for(const t of[.5,.42,.58,.34,.66,.26,.74,.18,.82]){const q=g.at(t);if(!clash(rect(q.x,q.y))){best=q;break;}}
+    placed.push(rect(best.x,best.y));return best;};
   for(const e of M.edges.values()){
     const a=M.nodes.get(e.from),b=M.nodes.get(e.to);const k=[e.from,e.to].sort().join('|');const i=pairIdx.get(k)||0;pairIdx.set(k,i+1);
-    const off=(i-(pairCount.get(k)-1)/2)*30;const g=lay==='columns'?edgeGeom(a,b,off,.5):freeGeom(a,b,off,lay);
+    const off=(i-(pairCount.get(k)-1)/2)*30;const g=lay==='columns'?edgeGeom(a,b,off,.5):routeFree(a,b,off);
     const cls='edge '+e.kind+(HL?(HL.E.has(e.id)?' hl':' dim'):'');
     const sel=()=>{ui.map.sel=e.kind==='rel'?{kind:'rel',id:e.rt.id}:{kind:'ent',id:e.from.slice(4)};ui.map.field=null;refreshMap();};
     eg.append(s('g',{class:cls,onclick:sel},s('path',{class:'hit',d:g.d}),s('path',{d:g.d,'marker-end':`url(#mk-${e.kind==='kind'?'tree':e.kind})`}),
       s('title',null,e.kind==='rel'?`${entName(e.rt.from)} —${e.rt.name}→ ${entName(e.rt.to)}`:`${a.name} is a kind of ${b.name}`)));
     let parts;
-    parts=[[e.kind==='rel'?e.rt.name:'kind of']];
-    lg.append(s('g',{class:HL?(HL.E.has(e.id)?'hl':'dim'):null,onclick:sel,style:'cursor:pointer'},elabel(g.lx,g.ly,parts)));
+    parts=[[e.kind==='rel'?e.rt.name:'kind of']];const L=placeLabel(g,parts[0][0]);
+    lg.append(s('g',{class:HL?(HL.E.has(e.id)?'hl':'dim'):null,onclick:sel,style:'cursor:pointer'},elabel(L.x,L.y,parts)));
   }
   for(const n of M.nodes.values()){
     const e=n.ent,gov=entGov(e),k=kindById(e),tn=entTax(e),x=gov&&tn?TAX.taxes.get(tn):null,S=effSel();
@@ -2311,7 +2323,7 @@ function drawMap(){
       s('text',{x:n.x+12,y:n.y+19},trunc(n.name,24)),
       s('text',{x:n.x+12,y:n.y+35,class:'sub'},trunc(sub,30))));
   }
-  svg.append(eg,lg,ng);
+  svg.append(eg,ng,lg); // labels last, so a box never covers one
   return svg;
 }
 function mapKey(){
@@ -2451,14 +2463,24 @@ const FW=170,FH=44;let FREE_CENTER=null;
 function kindRank(n){const x=n.ent&&entGov(n.ent)?TAX.taxes.get(entTax(n.ent)):null;return x&&x.object?0:1;}
 function mapNeighbors(M){const nb=new Map([...M.nodes.keys()].map(k=>[k,new Set()]));for(const e of M.edges.values())if(e.from!==e.to){nb.get(e.from).add(e.to);nb.get(e.to).add(e.from);}return nb;}
 /* push overlapping boxes apart */
-function separate(xs,ys,iters=80){
+/* need: Map "i|j" -> {x,y}, the gap two connected boxes need so the label between them fits */
+function separate(xs,ys,iters=80,need){
   const n=xs.length;
   for(let it=0;it<iters;it++){let moved=false;
     for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){
-      const dx=xs[j]-xs[i],dy=ys[j]-ys[i],ox=FW+28-Math.abs(dx),oy=FH+28-Math.abs(dy);
+      const g=need&&need.get(i+'|'+j),dx=xs[j]-xs[i],dy=ys[j]-ys[i],ox=FW+(g?g.x:28)-Math.abs(dx),oy=FH+(g?g.y:28)-Math.abs(dy);
       if(ox>0&&oy>0){moved=true;
         if(ox/FW<oy/FH){const d=(dx>=0?1:-1)*ox/2;xs[i]-=d;xs[j]+=d;}else{const d=(dy>=0?1:-1)*oy/2;ys[i]-=d;ys[j]+=d;}}}
     if(!moved)break;}
+}
+/* v2.16: room for edge labels. Boxes joined by a relation type keep its label's width apart side by side,
+   and a label's height plus margin apart when stacked */
+function labelGaps(M,order){
+  const idx=new Map(order.map((n,i)=>[n.id,i])),need=new Map();
+  for(const e of M.edges.values()){if(e.from===e.to)continue;const a=idx.get(e.from),b=idx.get(e.to);if(a==null||b==null)continue;
+    const k=Math.min(a,b)+'|'+Math.max(a,b),w=textW(e.kind==='rel'?e.rt.name:'kind of',11)+10,g=need.get(k)||{x:28,y:28,n:0};
+    g.n++;g.x=Math.max(g.x,w+28);g.y=17*g.n+30;need.set(k,g);}
+  return need;
 }
 /* convert centre points to boxes, shifted into positive space */
 function finishFree(N,xs,ys,center){
@@ -2489,7 +2511,7 @@ function forceLayout(M){
   /* reshape to a landscape spread (boxes are wide, screens are wide) */
   const sd=a=>{const m=a.reduce((t,v)=>t+v,0)/a.length;return Math.sqrt(a.reduce((t,v)=>t+(v-m)*(v-m),0)/a.length)||1;};
   const f=Math.sqrt(1.7*sd(ys)/sd(xs));for(let i=0;i<n;i++){xs[i]*=f;ys[i]/=f;}
-  separate(xs,ys);
+  separate(xs,ys,80,labelGaps(M,N));
   return finishFree(N,xs,ys);
 }
 function hubLayout(M){
@@ -2510,7 +2532,7 @@ function hubLayout(M){
     tgt.forEach(([t,n],i)=>{const a=ph+i*step;ang.set(n.id,a);X.push(Math.cos(a)*rr*1.15);Y.push(Math.sin(a)*rr*.8);order.push(n);});
     prevR=rr;
   });
-  separate(X,Y,40);
+  separate(X,Y,40,labelGaps(M,order));
   return finishFree(order,X,Y);
 }
 function circleLayout(M){
@@ -2521,7 +2543,7 @@ function circleLayout(M){
     while(q.length){const u=q.shift();order.push(M.nodes.get(u));for(const v of[...nb.get(u)].sort())if(!seen.has(v)){seen.add(v);q.push(v);}}}
   const n=order.length,R=Math.max(200,n*(FW*.8)/(2*Math.PI));
   const X=order.map((_,i)=>Math.cos(2*Math.PI*i/n-Math.PI/2)*R*1.3),Y=order.map((_,i)=>Math.sin(2*Math.PI*i/n-Math.PI/2)*R*.85);
-  separate(X,Y,20);
+  separate(X,Y,20,labelGaps(M,order));
   return finishFree(order,X,Y,{x:0,y:0});
 }
 /* curved edge between two boxes; on the circle layout edges bow toward the centre */
@@ -2532,7 +2554,8 @@ function freeGeom(a,b,off,lay){
   let cx=(A.x+B.x)/2-dy/len*off,cy=(A.y+B.y)/2+dx/len*off;
   if(lay==='circle'&&FREE_CENTER){cx=FREE_CENTER.x+(cx-FREE_CENTER.x)*.65;cy=FREE_CENTER.y+(cy-FREE_CENTER.y)*.65;}
   const p1=clipToRect({x:cx,y:cy},A),p2=clipToRect({x:cx,y:cy},B);
-  return{d:`M${p1.x},${p1.y} Q${cx},${cy} ${p2.x},${p2.y}`,lx:(p1.x+2*cx+p2.x)/4,ly:(p1.y+2*cy+p2.y)/4};
+  const at=t=>{const u=1-t;return{x:u*u*p1.x+2*u*t*cx+t*t*p2.x,y:u*u*p1.y+2*u*t*cy+t*t*p2.y};}; // v2.16: lets a label slide along the edge
+  return{d:`M${p1.x},${p1.y} Q${cx},${cy} ${p2.x},${p2.y}`,lx:(p1.x+2*cx+p2.x)/4,ly:(p1.y+2*cy+p2.y)/4,at};
 }
 function clipToRect(from,to){ // point where the segment from->to enters `to`'s box
   const dx=to.x-from.x,dy=to.y-from.y;if(!dx&&!dy)return{x:to.x,y:to.y};
