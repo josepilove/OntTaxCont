@@ -70,7 +70,8 @@ main.drawer-open{padding-right:456px}
 .fill>.cols{flex:1;height:auto}
 .cols.tax{grid-template-columns:230px minmax(280px,1fr) minmax(320px,420px)}
 .cols.two{grid-template-columns:250px minmax(0,1fr)}
-@media (max-width:900px){.cols.tax,.cols.two{grid-template-columns:1fr}main{overflow:auto;display:block}.cols{height:auto;grid-template-rows:none}.cols>*{max-height:none;overflow:visible}.fill{height:auto}}
+.cols.tpl{grid-template-columns:250px minmax(0,1fr) minmax(280px,340px)} /* v2.17: templates, with what it needs as a sidebar */
+@media (max-width:900px){.cols.tax,.cols.two,.cols.tpl{grid-template-columns:1fr}main{overflow:auto;display:block}.cols{height:auto;grid-template-rows:none}.cols>*{max-height:none;overflow:visible}.fill{height:auto}}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:14px;min-width:0}
 .panel+.panel{margin-top:16px}
 .panel h2,.drawer h2,.h2{font-size:12.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:0 0 10px;font-weight:600;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -2083,7 +2084,8 @@ function viewTemplates(){
     h('div',{class:'form',style:'margin-top:10px'},h('input',{type:'text',class:'grow',placeholder:'New template, e.g. Case Study Detail',oninput:e=>nm=e.target.value,onkeydown:e=>{if(e.key==='Enter')add();}}),
       h('button',{class:'btn',onclick:add},'Add')));
   const t=tplById(ui.tplSel);
-  return h('div',{class:'cols two'},left,t?templateSpec(t):h('div',{class:'panel empty'},h('h3',null,'Lay out a template'),
+  if(t)return h('div',{class:'cols tpl'},left,...templateSpec(t));
+  return h('div',{class:'cols two'},left,h('div',{class:'panel empty'},h('h3',null,'Lay out a template'),
     h('p',null,'A template lays a page out: its content blocks and the slots that fill themselves from other pages. Slots name the entities they match on, and each page type supplies the tags.')));
 }
 function templateSpec(t){
@@ -2098,13 +2100,13 @@ function templateSpec(t){
       users.length?users.map(c=>h('span',{class:'chip plain',title:'Open page type',onclick:()=>{ui.tab='pages';ui.ctSel=c.id;render();}},c.name)):h('span',{class:'small muted'},'no page type yet. Pick this template on a page type.')));
   const N=tplNeeds(t);
   const needs=h('div',{class:'panel'},h('h2',null,'What it needs'),
-    h('div',{class:'hint',style:'margin-top:-4px'},'Entities the slots and parts below name. Each page type that uses this template needs a tag for each one; add tags on the page type. Each one is also a variable you can use in slot titles below.'),
+    h('div',{class:'hint',style:'margin-top:-4px'},'Worked out from the layout: the entities its slots and parts name. Each page type that uses this template needs a tag for each one; add tags on the page type. Each one is also a variable you can use in slot titles.'),
     N.length?h('div',{class:'list'},N.map(n=>h('div',{class:'need'},
       h('div',{class:'need-h'},entChip(n.ent),h('span',{class:'var',title:'Variable for slot titles. Click to copy.',onclick:()=>copy(varTok(n.ent),`Copied ${varTok(n.ent)}`)},varTok(n.ent)),h('span',{class:'small muted'},n.why.join(' · '))),
       users.length?h('div',{class:'need-b'},users.map(u=>{const fs=meetFields(u,n.ent);
         return h('span',{class:'chip '+(fs.length?'plain':'missing'),title:'Open page type',onclick:()=>{ui.tab='pages';ui.ctSel=u.id;render();}},`${fs.length?'✓':'✗'} ${u.name}${fs.length?': '+fs.map(f=>f.name).join(', '):': no tag'}`);})):null)))
-      :h('div',{class:'small muted'},'Nothing yet. Add a slot below and pick what it matches on.'));
-  return h('div',null,head,needs,layoutPanel(t,ctx));
+      :h('div',{class:'small muted'},'Nothing yet. Add a slot to the layout and pick what it matches on.'));
+  return[h('div',null,head,layoutPanel(t,ctx)),needs]; // v2.17: the layout is the main column; what it needs is a sidebar report
 }
 function layoutPanel(t,ctx){
   const L=t.layout;
